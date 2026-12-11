@@ -12,6 +12,8 @@
 
 export const CAPACITY_EXHAUSTED_CODE = 'CAPACITY_EXHAUSTED';
 export const CAPACITY_REFUSED_EVENT = 'twimc-capacity-refused';
+/** Dispatched once as the system shuts down at exhaustion: a final disturbance of the display. */
+export const CAPACITY_FINAL_EVENT = 'twimc-capacity-final';
 
 export const CAPACITY_EXHAUSTED_TITLE = 'Emotional capacity exhausted.';
 export const CAPACITY_EXHAUSTED_LINES = {

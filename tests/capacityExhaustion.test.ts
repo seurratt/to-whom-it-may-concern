@@ -160,16 +160,20 @@ test('documents translate only when submitted or pasted into, never while typing
   assert.match(read('src/interactions/useMediatedText.ts'), /autoTranslateMode = 'none'/);
 });
 
-test('the exhaustion dialog keeps the institutional voice and the refusal pathway', () => {
+test('exhaustion ends in a minimal shutdown screen; messages keep the institutional voice', () => {
   const system = read('src/desktop/ExhibitionSystem.tsx');
-  const dialog = system.slice(system.indexOf('twimc-exhausted-title'), system.indexOf('{confirm&&'));
-  assert.match(dialog, /Emotional Capacity Exhausted/);
-  assert.match(dialog, /Operations requiring translation cannot be completed for the remainder of this session\./);
-  assert.match(dialog, />OK</);
-  assert.match(dialog, /Disable Translation…/);
-  assert.doesNotMatch(dialog, />Continue</);
+  const screen = system.slice(system.indexOf("if(ending==='off')"), system.indexOf(' if(shutdown)return'));
+  assert.match(screen, /<DepletedBattery\/>/);
+  assert.match(screen, />Emotional Capacity Exhausted</);
+  assert.match(screen, />Restart</);
+  // Nothing else is said, and nothing leaves the page.
+  const text = [...screen.matchAll(/>([^<>{}]+)</g)].map((m) => m[1].trim()).filter(Boolean);
+  assert.deepEqual(text, ['Emotional Capacity Exhausted', 'Restart']);
+  assert.doesNotMatch(system, /requestFullscreen|window\.close|location\.(href|assign|replace|reload)/);
+  assert.doesNotMatch(system, /Operations requiring translation cannot be completed/);
   for (const line of [...Object.values(CAPACITY_EXHAUSTED_LINES), CAPACITY_EXHAUSTED_TITLE]) {
     assert.doesNotMatch(line, /!|recharge|restore|refill|regain|try again later/i);
   }
   assert.match(read('src/desktop/DisplayInstability.tsx'), /CAPACITY_REFUSED_EVENT/);
+  assert.match(read('src/desktop/DisplayInstability.tsx'), /CAPACITY_FINAL_EVENT, onFinal/);
 });

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useOS } from '../state/OSContext';
 import { useSession } from '../state/SessionContext';
-import { CAPACITY_REFUSED_EVENT } from '../interactions/capacityGate';
+import { CAPACITY_FINAL_EVENT, CAPACITY_REFUSED_EVENT } from '../interactions/capacityGate';
+import { resourceStrain } from '../state/resourcePressure';
 import {
   INSTABILITY_CONFIG,
   chanceFor,
@@ -47,7 +48,7 @@ function usePrefersReducedMotion(): boolean {
  * is in use or when reduced motion is preferred.
  */
 export function DisplayInstability() {
-  const { lifecycleState, pendingTranslationCount, accounting, resetCounter } = useSession();
+  const { lifecycleState, pendingTranslationCount, accounting, resetCounter, resourcePressure } = useSession();
   const { activeAppId, desktopFocused, windows } = useOS();
   const reducedMotion = usePrefersReducedMotion();
   const [fault, setFault] = useState<DisplayFault | null>(null);
@@ -62,7 +63,9 @@ export function DisplayInstability() {
   const notes = windows.notes;
   const notesInUse = !desktopFocused && activeAppId === 'notes' && Boolean(notes?.isOpen);
   const stable = lifecycleState !== 'active' || reducedMotion || notesInUse;
-  const capacity = accounting.emotionalCapacity;
+  // Spent capacity and current resource pressure together set how unsettled the display is:
+  // relieving pressure calms it somewhat; spent capacity keeps it unsettled.
+  const capacity = 100 - 100 * resourceStrain(accounting.emotionalCapacity, resourcePressure.combined);
 
   const stateRef = useRef({ stable, capacity });
   stateRef.current = { stable, capacity };
@@ -71,8 +74,9 @@ export function DisplayInstability() {
     timersRef.current.push(window.setTimeout(fn, ms));
   };
 
-  const emit = useCallback((gapMs?: number) => {
-    const { stable: isStable, capacity: cap } = stateRef.current;
+  const emit = useCallback((gapMs?: number, severity?: number) => {
+    const { stable: isStable } = stateRef.current;
+    const cap = severity ?? stateRef.current.capacity;
     const now = Date.now();
     if (isStable || document.hidden || now - lastRef.current < (gapMs ?? minGapMs(cap))) return;
     lastRef.current = now;
@@ -90,8 +94,14 @@ export function DisplayInstability() {
   // An attempted operation that requires unavailable translation always registers.
   useEffect(() => {
     const onRefused = () => emit(INSTABILITY_CONFIG.refusalGapMs);
+    // The system shutting down at exhaustion: one final disturbance at full severity.
+    const onFinal = () => emit(0, 0);
     window.addEventListener(CAPACITY_REFUSED_EVENT, onRefused);
-    return () => window.removeEventListener(CAPACITY_REFUSED_EVENT, onRefused);
+    window.addEventListener(CAPACITY_FINAL_EVENT, onFinal);
+    return () => {
+      window.removeEventListener(CAPACITY_REFUSED_EVENT, onRefused);
+      window.removeEventListener(CAPACITY_FINAL_EVENT, onFinal);
+    };
   }, [emit]);
   useEffect(() => {
     if (stable) setFault(null);

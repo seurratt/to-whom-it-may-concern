@@ -84,7 +84,10 @@ const INITIAL_EMAILS: EmailItem[] = [
 ];
 
 export function MailApp() {
-  const { resetCounter, getSessionGeneration, isSessionGenerationCurrent } = useSession();
+  const { resetCounter, getSessionGeneration, isSessionGenerationCurrent, resourcePressure } = useSession();
+  // Low Power Mode: replies still arrive in the mailbox, without a banner.
+  const lowPowerRef = useRef(resourcePressure.lowPowerMode);
+  lowPowerRef.current = resourcePressure.lowPowerMode;
   const { activeAppId, copyToClipboard, pushNotification, setContextMenu } = useOS();
 
   const [emails, setEmails] = useState<EmailItem[]>(INITIAL_EMAILS);
@@ -136,7 +139,7 @@ export function MailApp() {
         body: reply,
       };
       setEmails((prev) => [replyEmail, ...prev]);
-      pushNotification({
+      if (!lowPowerRef.current) pushNotification({
         appId: 'mail',
         title: source?.fromName ?? toAddress,
         subtitle: replyEmail.subject,

@@ -45,7 +45,7 @@ export function MenuBar() {
     activeTranslationTarget,
     openTranslationInfo,
   } = useOS();
-  const { setLogoutConfirmOpen, setDevConsoleOpen, devToolsAvailable, accounting } = useSession();
+  const { setLogoutConfirmOpen, setDevConsoleOpen, devToolsAvailable, accounting, resourcePressure } = useSession();
 
   const [openMenu, setOpenMenu] = useState<MenuKey | null>(null);
   const [now, setNow] = useState(() => new Date());
@@ -489,7 +489,7 @@ export function MenuBar() {
 
       {/* Right Status Tray */}
       <div className="flex items-center gap-2.5 pr-1.5 text-[12.5px] font-medium text-white/95 tabular-nums">
-        <button aria-label={`Emotional capacity ${accounting.emotionalCapacity}%${accounting.emotionalCapacity <= 20 ? ', low' : ''}. System resources`} title="Battery" onClick={() => window.dispatchEvent(new Event('twimc-resources'))} className={`flex items-center gap-1 text-[11px] ${accounting.emotionalCapacity <= 20 ? 'text-[#FFC266]' : ''}`}>{accounting.emotionalCapacity <= 20 ? <BatteryLow className="w-5 h-5" /> : <Battery className="w-5 h-5" />}{accounting.emotionalCapacity}%</button>
+        <button aria-label={`Emotional capacity ${accounting.emotionalCapacity}%${resourcePressure.lowPowerMode ? ', Low Power Mode' : accounting.emotionalCapacity <= 20 ? ', low' : ''}. System resources`} title="Battery" onClick={() => window.dispatchEvent(new Event('twimc-resources'))} className={`flex items-center gap-1 text-[11px] ${resourcePressure.lowPowerMode ? 'text-[#FFD60A]' : accounting.emotionalCapacity <= 20 ? 'text-[#FFC266]' : ''}`}>{accounting.emotionalCapacity <= 20 ? <BatteryLow className="w-5 h-5" /> : <Battery className="w-5 h-5" />}{accounting.emotionalCapacity}%</button>
         {/* Contextual Input Source Indicator */}
         <div className="relative">
           <button

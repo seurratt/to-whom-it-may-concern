@@ -60,8 +60,11 @@ export function calculateOperationEmotionalLabor(params: {
   semanticsStatus: SessionTranslationEvent['semanticsStatus'];
   unchanged: boolean;
   countsAsCompletedOperation: boolean;
+  /** Resource conditions at the moment of translation (see resourcePressure); 1 when absent. */
+  multiplier?: number;
 }): number {
   const { semantics, semanticsStatus, unchanged, countsAsCompletedOperation } = params;
+  const multiplier = params.multiplier ?? 1;
 
   if (!countsAsCompletedOperation) return 0;
   if (unchanged) return 0;
@@ -90,7 +93,7 @@ export function calculateOperationEmotionalLabor(params: {
     base + discardedCost + introducedCost + factorCost,
   );
   if (raw <= 0) return 0;
-  return Math.max(1, Math.round(raw * EMOTIONAL_LABOR_CONFIG.depletionRate));
+  return Math.max(1, Math.round(raw * EMOTIONAL_LABOR_CONFIG.depletionRate * multiplier));
 }
 
 export function estimateEventResourceMetadata(params: {
@@ -173,6 +176,7 @@ export function resolveCompletedOperations(
           semanticsStatus: substantiveIntermediate.semanticsStatus,
           unchanged: false,
           countsAsCompletedOperation: true,
+          multiplier: substantiveIntermediate.resourceConditions?.multiplier,
         });
         chosen = {
           ...chosen,
@@ -183,6 +187,7 @@ export function resolveCompletedOperations(
           semanticsStatus: substantiveIntermediate.semanticsStatus,
           unchanged: false,
           emotionalLaborCost: promotedCost,
+          resourceConditions: substantiveIntermediate.resourceConditions,
           parentEventId: chosen.parentEventId ?? substantiveIntermediate.id,
         };
       }

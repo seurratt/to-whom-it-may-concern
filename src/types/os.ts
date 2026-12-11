@@ -249,6 +249,8 @@ export interface SessionTranslationEvent {
   sourceProfileId?: string;
   destinationProfileId?: string;
   emotionalLaborCost: number;
+  /** Memory, storage and Low Power conditions fixed when the operation was recorded. */
+  resourceConditions?: { memory: number; storage: number; lowPower: boolean; multiplier: number };
   resourceMetadata: TranslationResourceMetadata;
   subsequentUserAction?: string;
   deletedTrace?: string;

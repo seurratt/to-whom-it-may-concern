@@ -1,5 +1,14 @@
 import { mergeEmptiedTrashIds, retainVisibleDeletedTraces } from './semanticTrash';
 import { setCapacityExhausted } from '../interactions/capacityGate';
+import {
+  RESOURCE_PRESSURE_CONFIG,
+  combinedPressure,
+  conditionsFor,
+  contextKey,
+  memoryPressure,
+  releaseApplicationContexts,
+  storagePressure,
+} from './resourcePressure';
 import React, {
   createContext,
   useCallback,
@@ -121,7 +130,22 @@ interface StoredSession {
   requestCounters: TranslationRequestCounters;
   profiles?: ContextualProfile[];
   profileImportDiscovery?: ProfileImportDiscoveryState;
+  /** Contexts translated into whose application has not been closed since. */
+  residentContexts?: string[];
+  lowPowerMode?: boolean;
+  /** Low Power Mode engages once when capacity falls to its threshold. */
+  lowPowerAutoApplied?: boolean;
 }
+
+export interface ResourcePressureState {
+  residentContexts: string[];
+  memory: number;
+  storage: number;
+  combined: number;
+  lowPowerMode: boolean;
+}
+
+const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
 
 const STORAGE_KEY = 'twimc_session_v1';
 
@@ -190,6 +214,9 @@ function loadSession(): StoredSession {
           requestCounters: counters,
           profiles: compatibleProfiles,
           profileImportDiscovery: discovery,
+          residentContexts: strings(parsed.residentContexts),
+          lowPowerMode: parsed.lowPowerMode === true,
+          lowPowerAutoApplied: parsed.lowPowerAutoApplied === true,
         };
       }
     }
@@ -260,6 +287,11 @@ interface SessionContextValue {
   setLogoutConfirmOpen: (open: boolean) => void;
   logoutGuestSession: () => void;
   prepareShutdownSession: () => void;
+  /** Memory, storage and Low Power state; relief lowers future costs only. */
+  resourcePressure: ResourcePressureState;
+  /** Closing an application releases the contexts it holds in memory. */
+  releaseApplicationMemory: (appId: AppId) => void;
+  setLowPowerMode: (on: boolean) => void;
   events: SessionTranslationEvent[];
   deletedTraces: DeletedTrace[];
   activeDeletedTraces: DeletedTrace[];
@@ -332,6 +364,13 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     useState<ProfileImportDiscoveryState>(
       () => initial.profileImportDiscovery ?? { ...EMPTY_PROFILE_DISCOVERY_STATE },
     );
+  const [residentContexts, setResidentContexts] = useState<string[]>(() => initial.residentContexts ?? []);
+  const [lowPowerMode, setLowPowerModeState] = useState(() => initial.lowPowerMode === true);
+  const [lowPowerAutoApplied, setLowPowerAutoApplied] = useState(() => initial.lowPowerAutoApplied === true);
+  // Read synchronously when a translation is recorded, so concurrent completions see current conditions.
+  const residentRef = useRef(residentContexts);
+  const lowPowerRef = useRef(lowPowerMode);
+  const activeDiscardedRef = useRef(0);
   const [resetCounter, setResetCounter] = useState(0);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
 
@@ -419,6 +458,9 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
           requestCounters,
           profiles,
           profileImportDiscovery,
+          residentContexts,
+          lowPowerMode,
+          lowPowerAutoApplied,
         };
         sessionStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
       } else {
@@ -436,6 +478,9 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     requestCounters,
     profiles,
     profileImportDiscovery,
+    residentContexts,
+    lowPowerMode,
+    lowPowerAutoApplied,
   ]);
 
   const resetSession = useCallback(
@@ -458,6 +503,11 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       const freshProfiles = createInitialProfiles();
       setProfiles(freshProfiles);
       setProfileImportDiscovery({ ...EMPTY_PROFILE_DISCOVERY_STATE });
+      setResidentContexts([]);
+      residentRef.current = [];
+      setLowPowerModeState(false);
+      lowPowerRef.current = false;
+      setLowPowerAutoApplied(false);
       setResetCounter((c) => c + 1);
 
       if (returnToLogin) {
@@ -506,6 +556,11 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     setRequestCounters({ ...EMPTY_REQUEST_COUNTERS });
     setProfiles(createInitialProfiles());
     setProfileImportDiscovery({ ...EMPTY_PROFILE_DISCOVERY_STATE });
+    setResidentContexts([]);
+    residentRef.current = [];
+    setLowPowerModeState(false);
+    lowPowerRef.current = false;
+    setLowPowerAutoApplied(false);
     setLogoutConfirmOpen(false);
     setInactivityWarningOpen(false);
     setInactivitySecondsRemaining(Math.ceil(INACTIVITY_CONFIG.logoutGraceMs / 1000));
@@ -729,12 +784,28 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       const destinationRecipientId = input.destinationRecipientId ?? input.recipientId;
       const sourceApp = input.sourceApp ?? input.appId;
 
+      // Memory, storage and Low Power conditions are fixed now; later relief cannot alter this cost.
+      const destinationKey = contextKey(destinationApp, destinationRecipientId);
+      const resourceConditions =
+        semanticsStatus === 'passthrough'
+          ? undefined
+          : conditionsFor({
+              residentContexts: residentRef.current,
+              destinationKey,
+              activeDiscardedCount: activeDiscardedRef.current,
+              lowPower: lowPowerRef.current,
+            });
       const emotionalLaborCost = calculateOperationEmotionalLabor({
         semantics,
         semanticsStatus,
         unchanged,
         countsAsCompletedOperation,
+        multiplier: resourceConditions?.multiplier,
       });
+      if (resourceConditions && countsAsCompletedOperation && !residentRef.current.includes(destinationKey)) {
+        residentRef.current = [...residentRef.current, destinationKey];
+        setResidentContexts(residentRef.current);
+      }
 
       const resourceMetadata = estimateEventResourceMetadata({
         sourceText: input.sourceText,
@@ -790,6 +861,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         sourceProfileId: input.sourceProfileId,
         destinationProfileId: input.destinationProfileId,
         emotionalLaborCost,
+        resourceConditions,
         resourceMetadata,
       };
 
@@ -966,6 +1038,42 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     [events, activeDeletedTraces, emptiedDiscardedIds, requestCounters],
   );
 
+  activeDiscardedRef.current = accounting.activeDiscardedMeaningCount;
+
+  const releaseApplicationMemory = useCallback(
+    (appId: AppId) => {
+      if (lifecycleState !== 'active') return;
+      const next = releaseApplicationContexts(residentRef.current, appId);
+      if (next.length === residentRef.current.length) return;
+      residentRef.current = next;
+      setResidentContexts(next);
+    },
+    [lifecycleState],
+  );
+
+  const setLowPowerMode = useCallback(
+    (on: boolean) => {
+      if (lifecycleState !== 'active') return;
+      lowPowerRef.current = on;
+      setLowPowerModeState(on);
+    },
+    [lifecycleState],
+  );
+
+  useEffect(() => {
+    if (lifecycleState !== 'active' || lowPowerAutoApplied) return;
+    if (accounting.emotionalCapacity > RESOURCE_PRESSURE_CONFIG.lowPower.threshold) return;
+    setLowPowerAutoApplied(true);
+    lowPowerRef.current = true;
+    setLowPowerModeState(true);
+  }, [accounting.emotionalCapacity, lifecycleState, lowPowerAutoApplied]);
+
+  const resourcePressure = useMemo<ResourcePressureState>(() => {
+    const memory = memoryPressure(residentContexts.length);
+    const storage = storagePressure(accounting.activeDiscardedMeaningCount);
+    return { residentContexts, memory, storage, combined: combinedPressure(memory, storage), lowPowerMode };
+  }, [residentContexts, accounting.activeDiscardedMeaningCount, lowPowerMode]);
+
   // Spent emotional capacity closes every operation that requires translation
   // (see capacityGate). A new guest session begins with full capacity.
   const capacityExhausted = lifecycleState === 'active' && accounting.emotionalCapacity <= 0;
@@ -985,6 +1093,9 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         setLogoutConfirmOpen,
         logoutGuestSession,
         prepareShutdownSession,
+        resourcePressure,
+        releaseApplicationMemory,
+        setLowPowerMode,
         events,
         deletedTraces,
         activeDeletedTraces,

@@ -321,7 +321,7 @@ interface OSContextValue {
 const OSContext = createContext<OSContextValue | null>(null);
 
 export function OSProvider({ children }: { children: React.ReactNode }) {
-  const { resetCounter, events, sessionId } = useSession();
+  const { resetCounter, events, sessionId, releaseApplicationMemory } = useSession();
   const [windows, setWindows] = useState<Record<AppId, DesktopWindowState>>(buildInitialWindows);
   const [activeAppId, setActiveAppId] = useState<AppId>('messages');
   const [desktopFocused, setDesktopFocused] = useState(false);
@@ -465,6 +465,8 @@ export function OSProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const closeWindow = useCallback((id: AppId) => {
+    // Closing an application releases the contexts it holds; its contents are kept.
+    releaseApplicationMemory(id);
     setWindows((prev) => {
       const next = {
         ...prev,
@@ -487,7 +489,7 @@ export function OSProvider({ children }: { children: React.ReactNode }) {
       });
       return next;
     });
-  }, []);
+  }, [releaseApplicationMemory]);
 
   const minimizeWindow = useCallback((id: AppId) => {
     setWindows((prev) => {

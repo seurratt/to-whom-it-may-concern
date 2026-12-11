@@ -19,6 +19,7 @@ export function WindowFrame({
 }: WindowFrameProps) {
   const { closeWindow, minimizeWindow, toggleMaximizeWindow, focusWindow, updateWindowGeometry } =
     useOS();
+  const launchedRef = useRef(false);
   const dragRef = useRef<{
     startX: number;
     startY: number;
@@ -133,7 +134,11 @@ export function WindowFrame({
     [focusWindow, updateWindowGeometry, win.height, win.id, win.isMaximized, win.minHeight, win.minWidth, win.width, win.x, win.y],
   );
 
-  if (!win.isOpen || win.isMinimized) return null;
+  // An application keeps its contents once launched: closing or minimizing hides its
+  // window without discarding what was written in it.
+  if (win.isOpen) launchedRef.current = true;
+  if (!launchedRef.current) return null;
+  const hidden = !win.isOpen || win.isMinimized;
 
   const frameStyle: React.CSSProperties = win.isMaximized
     ? {
@@ -142,6 +147,7 @@ export function WindowFrame({
         width: '100vw',
         height: 'calc(100vh - 28px - 76px)',
         zIndex: win.zIndex,
+        display: hidden ? 'none' : undefined,
       }
     : {
         top: win.y,
@@ -149,6 +155,7 @@ export function WindowFrame({
         width: win.width,
         height: win.height,
         zIndex: win.zIndex,
+        display: hidden ? 'none' : undefined,
       };
 
   return (
@@ -170,6 +177,7 @@ export function WindowFrame({
       } bg-white`}
       role="dialog"
       aria-label={win.title}
+      aria-hidden={hidden || undefined}
     >
       {/* Titlebar */}
       <div

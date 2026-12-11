@@ -544,6 +544,18 @@ export function TranslationInfoApp() {
               </span>
             }
           />
+          {targetEvent.resourceConditions && (
+            <InfoRow
+              label="Resource conditions"
+              value={
+                <span className="tabular-nums">
+                  Memory ×{targetEvent.resourceConditions.memory.toFixed(2)} · Storage ×
+                  {targetEvent.resourceConditions.storage.toFixed(2)}
+                  {targetEvent.resourceConditions.lowPower ? ' · Low Power Mode' : ''}
+                </span>
+              }
+            />
+          )}
           <InfoRow
             label="Labor factors"
             value={

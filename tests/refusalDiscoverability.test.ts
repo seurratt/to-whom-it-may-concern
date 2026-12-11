@@ -103,10 +103,12 @@ test('pathways never disclose termination or initiate shutdown', () => {
   }
   const module = readFileSync(new URL('../src/interactions/refusalPathways.ts', import.meta.url), 'utf8');
   assert.ok(!/dispatchEvent|twimc-disable|prepareShutdownSession/.test(module.replace(/\/\*[\s\S]*?\*\//g, '')));
-  // The existing confirmation remains the only place that names the consequence, and only it shuts down.
+  // The existing confirmation remains the only place that names the consequence. Apart from it,
+  // only exhaustion shuts down: refusal pathways never do.
   const system = readFileSync(new URL('../src/desktop/ExhibitionSystem.tsx', import.meta.url), 'utf8');
   assert.match(system, /Disabling Translation Services will terminate the current session\./);
-  assert.equal((system.match(/prepareShutdownSession\(\)/g) ?? []).length, 1);
+  assert.equal((system.match(/prepareShutdownSession\(\)/g) ?? []).length, 2);
+  assert.match(system, /a\.emotionalCapacity>0[^\n]*\n[^\n]*setEnding\('collapsing'\);\n[^\n]*session\.prepareShutdownSession\(\)/);
   assert.match(system, /RESISTANCE_NOTICE\.action,\(\)=>os\.openApp\('translation-settings'\)/);
 });
 
