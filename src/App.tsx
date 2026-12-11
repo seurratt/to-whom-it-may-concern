@@ -18,6 +18,7 @@ import { TrashApp } from './applications/TrashApp';
 import { CompatibilityDialog } from './components/CompatibilityDialog';
 import { ImportProfileDialog } from './components/ImportProfileDialog';
 import { ContextMenu } from './desktop/ContextMenu';
+import { DisplayInstability } from './desktop/DisplayInstability';
 import { DesktopIcons } from './desktop/DesktopIcons';
 import { DesktopWelcome } from './desktop/DesktopWelcome';
 import { DisclosureSheet } from './desktop/DisclosureSheet';
@@ -124,6 +125,7 @@ function DesktopShell() {
             style={{ filter: wallpaperFilter }}
             className="absolute inset-0 w-full h-full object-cover pointer-events-none select-none transition-[filter] duration-[2500ms]"
           />
+          <DisplayInstability wallpaperFilter={wallpaperFilter} />
 
           <MenuBar />
           <DesktopIcons />

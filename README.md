@@ -47,3 +47,7 @@ npm run serve               # http://localhost:3000
 Text you type or paste into the workstation is sent to Google's Gemini API to produce its translations, and is subject to Google's terms for that service. Do not enter personal, confidential, or sensitive information. This application does not store that text: the session exists only in your browser tab and is cleared when you log out. To enforce usage limits, the server keeps temporary, in-memory request counts per network address; the hosting provider may keep standard access logs. Fonts are loaded from Google Fonts.
 
 All contacts, correspondence, profiles, and documents are fictional, and nothing is sent to any real recipient. Figures for energy, emotional labor, and other resources expended are speculative accounting, not measurements.
+
+---
+
+You may notice occasional visual disturbances while interacting with the operating system. These are intentional. I was interested in extending the labor of translation beyond language and into the computational environment itself.

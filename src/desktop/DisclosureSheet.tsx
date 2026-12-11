@@ -62,6 +62,7 @@ export function DisclosureSheet() {
             Text entered during this session may be processed by a configured external language
             model. Do not enter personal, confidential, or sensitive information.
           </p>
+          <p>Occasional visual disturbances are part of the experience.</p>
           <p>Please log out when you have finished using this computer.</p>
         </div>
 
