@@ -1,0 +1,27 @@
+# Render Blueprint: one Node web service serving the built app and /api/translate.
+# GEMINI_API_KEY is entered in the Render dashboard (sync: false) and never committed.
+services:
+  - type: web
+    name: to-whom-it-may-concern
+    runtime: node
+    plan: free
+    buildCommand: npx --yes bun@1.4.5 install --frozen-lockfile && npm run build
+    startCommand: npm run serve
+    healthCheckPath: /api/health
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: TRANSLATION_PROVIDER
+        value: gemini
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: HOST
+        value: 0.0.0.0
+      - key: TRUST_PROXY
+        value: "1"
+      - key: TRANSLATION_RATE_PER_MINUTE
+        value: "20"
+      - key: TRANSLATION_DAILY_PER_CLIENT
+        value: "150"
+      - key: TRANSLATION_DAILY_GLOBAL
+        value: "600"

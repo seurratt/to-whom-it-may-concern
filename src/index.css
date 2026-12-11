@@ -1,0 +1,319 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --mac-font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "DM Sans", system-ui, sans-serif;
+    --mac-font-serif: "New York", "Source Serif 4", Georgia, serif;
+    --mac-font-mono: "SF Mono", "JetBrains Mono", ui-monospace, monospace;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    font-family: var(--mac-font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    user-select: none;
+  }
+
+  input,
+  textarea,
+  [contenteditable="true"] {
+    user-select: text;
+  }
+}
+
+/* Contemporary macOS custom scrollbars */
+.mac-scroll::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+.mac-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.mac-scroll::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.22);
+  border-radius: 9999px;
+  border: 1.5px solid transparent;
+  background-clip: padding-box;
+}
+
+.mac-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 0, 0, 0.36);
+  border: 1.5px solid transparent;
+  background-clip: padding-box;
+}
+
+/* Subtle window entrance */
+@keyframes macWindowOpen {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.mac-window-enter {
+  animation: macWindowOpen 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Subtle translation shimmer inside text fields */
+@keyframes macTextSettle {
+  0% {
+    background-color: rgba(0, 122, 255, 0.09);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+.mac-text-settled {
+  animation: macTextSettle 700ms ease-out;
+}
+
+@keyframes twimcIndeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}
+
+.twimc-indeterminate-bar {
+  width: 34%;
+  animation: twimcIndeterminate 1.45s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+@keyframes twimcCrossfade {
+  0% {
+    opacity: 0.25;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+.twimc-text-crossfade {
+  animation: twimcCrossfade 550ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes twimcWordSettle {
+  0% {
+    background-color: rgba(255, 204, 0, 0.28);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+.twimc-word-highlight {
+  border-radius: 3px;
+  animation: twimcWordSettle 750ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .mac-window-enter,
+  .mac-text-settled,
+  .twimc-indeterminate-bar,
+  .twimc-text-crossfade,
+  .twimc-word-highlight {
+    animation: none;
+  }
+}
+
+/* ───────────── Grammar of translation (R5, R7, R8, R9) ─────────────
+   One reserved vocabulary, used nowhere else:
+   - hairline under text that crossed a boundary;
+   - loss colour (amber) only for discarded meaning;
+   - introduced tint only for meaning the system added;
+   - dotted underline for an expression held in transit / not yet converted. */
+.twimc-tone-light {
+  --twimc-loss: #a5560a;
+  --twimc-introduced: #3b4fb8;
+  --twimc-hairline: rgba(29, 29, 31, 0.55);
+}
+.twimc-tone-dark {
+  --twimc-loss: #ffd48a;
+  --twimc-introduced: #e3e8ff;
+  --twimc-hairline: rgba(255, 255, 255, 0.7);
+}
+
+.twimc-translated {
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--twimc-hairline);
+  cursor: default;
+  -webkit-touch-callout: none;
+}
+.twimc-translated.is-revealing {
+  text-decoration-style: dotted;
+  user-select: none;
+}
+.twimc-revealed-original {
+  animation: twimcReveal 160ms ease-out;
+}
+@keyframes twimcReveal {
+  from { opacity: 0.2; }
+  to { opacity: 1; }
+}
+
+.twimc-in-transit {
+  text-decoration-line: underline;
+  text-decoration-style: dotted;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--twimc-hairline);
+}
+
+.twimc-loss-span {
+  color: var(--twimc-loss);
+  text-decoration-line: line-through;
+  text-decoration-color: var(--twimc-loss);
+  text-decoration-thickness: 1.5px;
+}
+.twimc-introduced-span {
+  color: var(--twimc-introduced);
+  font-weight: 600;
+}
+.twimc-loss-ghost {
+  color: #a5560a;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: line-through;
+}
+
+/* The crossing: original and equivalent occupy the same place. */
+.twimc-crossing {
+  display: inline-grid;
+}
+.twimc-crossing > span {
+  grid-area: 1 / 1;
+}
+.twimc-crossing-original {
+  animation: twimcCrossOut 1700ms ease forwards;
+}
+.twimc-crossing-equivalent {
+  opacity: 0;
+  animation: twimcCrossIn 1700ms ease forwards;
+}
+.twimc-crossing .twimc-crossing-original .twimc-loss-span {
+  color: inherit;
+  text-decoration-color: transparent;
+  animation: twimcLossMark 1700ms ease forwards;
+}
+.twimc-crossing .twimc-crossing-equivalent .twimc-introduced-span {
+  animation: twimcIntroducedSettle 1700ms ease forwards;
+}
+@keyframes twimcCrossOut {
+  0%, 30% { opacity: 1; filter: none; }
+  62% { opacity: 1; }
+  78% { opacity: 0; filter: blur(1.5px); }
+  100% { opacity: 0; }
+}
+.twimc-crossing.whole .twimc-crossing-original {
+  animation-name: twimcCrossOutWhole;
+}
+@keyframes twimcCrossOutWhole {
+  0%, 35% { opacity: 1; }
+  70%, 100% { opacity: 0; }
+}
+@keyframes twimcCrossIn {
+  0%, 62% { opacity: 0; }
+  92%, 100% { opacity: 1; }
+}
+@keyframes twimcLossMark {
+  0%, 22% { color: inherit; text-decoration-color: transparent; opacity: 1; }
+  40% { color: var(--twimc-loss); text-decoration-color: var(--twimc-loss); opacity: 1; }
+  62% { color: var(--twimc-loss); text-decoration-color: var(--twimc-loss); opacity: 0.15; }
+  100% { opacity: 0; }
+}
+@keyframes twimcIntroducedSettle {
+  0%, 70% { color: var(--twimc-introduced); }
+  100% { color: inherit; font-weight: inherit; }
+}
+
+/* Trash receiving discarded meaning */
+.twimc-trash-receive {
+  animation: twimcTrashBounce 520ms cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+@keyframes twimcTrashBounce {
+  0% { transform: translateY(0); }
+  35% { transform: translateY(-9px); }
+  70% { transform: translateY(1px); }
+  100% { transform: translateY(0); }
+}
+
+/* Input-source HUD */
+.twimc-hud {
+  animation: twimcHud 900ms ease forwards;
+}
+@keyframes twimcHud {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.96); }
+  14% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  72% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .twimc-crossing-original,
+  .twimc-loss-ghost {
+    display: none;
+  }
+  .twimc-crossing-equivalent {
+    opacity: 1;
+    animation: none;
+  }
+  .twimc-crossing .twimc-crossing-equivalent .twimc-introduced-span,
+  .twimc-revealed-original,
+  .twimc-trash-receive {
+    animation: none;
+  }
+  .twimc-hud {
+    animation: none;
+    opacity: 1;
+  }
+}
+
+/* R7 — composition in a mediated field is marked as not yet converted (IME-style
+   dotted baseline; Chrome does not draw text-decoration inside textareas). */
+textarea.twimc-ime-pending:not(:placeholder-shown) {
+  background-image: radial-gradient(circle, rgba(29, 29, 31, 0.5) 0.9px, transparent 1.1px);
+  background-size: 4px 3px;
+  background-repeat: repeat-x;
+  background-position: 14px calc(100% - 5px);
+}
+
+.twimc-typing-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: rgba(60, 60, 67, 0.55);
+  animation: twimcTyping 1.1s ease-in-out infinite;
+}
+.twimc-typing-dot:nth-child(2) { animation-delay: 0.15s; }
+.twimc-typing-dot:nth-child(3) { animation-delay: 0.3s; }
+@keyframes twimcTyping {
+  0%, 60%, 100% { opacity: 0.35; transform: translateY(0); }
+  30% { opacity: 1; transform: translateY(-2px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .twimc-typing-dot { animation: none; opacity: 0.6; }
+}
