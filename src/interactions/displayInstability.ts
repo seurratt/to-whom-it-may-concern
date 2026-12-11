@@ -2,37 +2,41 @@ import type { SessionTranslationEvent } from '../types/os';
 import { countSubstantiveMeanings } from './semanticConsistency';
 
 /**
- * Display instability: the labor of translation registering in the display itself.
- * Faint, brief, infrequent. Never while nothing is being translated.
+ * Display instability: the labor of translation registering in the display itself,
+ * as a malfunctioning screen would — horizontal bands of the image lose alignment
+ * for a moment and then resettle. Driven only by translation; never at rest.
  */
 export const INSTABILITY_CONFIG = {
-  /** At most one artifact in this period. */
-  minGapMs: 2600,
-  /** While a translation is in progress: chance per tick. */
+  /** While a translation is in progress: chance per tick (before capacity strain). */
   tickMs: 900,
-  pendingChance: 0.14,
+  pendingChance: 0.2,
   /** After a completed translation that discarded meaning. */
-  lossChance: 0.45,
-  lossDelayMs: [160, 1400] as const,
-  /** Below this capacity, chances rise gradually (up to double at zero). */
-  lowCapacity: 50,
-  durationMs: [60, 140] as const,
+  lossChance: 0.6,
+  lossDelayMs: [120, 900] as const,
+  /** Ceiling on any single chance. */
+  maxChance: 0.95,
+  /** Minimum interval between disturbances: at full capacity, and when depleted. */
+  minGapMs: { full: 6000, depleted: 2500 } as const,
+  /** Total duration of one disturbance. */
+  durationMs: [300, 500] as const,
 } as const;
 
-export type ArtifactKind = 'line' | 'shift';
-
-export interface DisplayArtifact {
-  id: number;
-  kind: ArtifactKind;
-  /** Vertical position, as a fraction of the viewport height. */
+export interface DisplacedBand {
+  /** Top edge in px from the top of the viewport. */
   y: number;
-  /** Band height in px (1–2 for a line, a few px for a shift). */
   height: number;
-  /** Horizontal displacement in px (shift only). */
+  /** Horizontal displacement in px. */
   dx: number;
-  /** Light or dark line. */
-  tone: 'light' | 'dark';
+  /** Vertical displacement in px; positive repeats the content just above the band. Usually 0. */
+  dy: number;
+}
+
+export interface DisplayFault {
+  id: number;
+  bands: DisplacedBand[];
   durationMs: number;
+  /** Fraction of the duration after which the bands partly resettle (one step, no animation). */
+  settleAt: number;
 }
 
 /** Whether a completed operation lost substantive meaning on its way to the recipient. */
@@ -41,24 +45,87 @@ export function isLossyOperation(op: Pick<SessionTranslationEvent, 'unchanged' |
   return countSubstantiveMeanings(op.semantics.discardedMeanings ?? []) > 0;
 }
 
-/** Multiplier from declining translation capacity: 1 at or above lowCapacity, 2 at zero. */
-export function capacityFactor(capacity: number): number {
-  const c = Math.max(0, Math.min(100, capacity));
-  const low = INSTABILITY_CONFIG.lowCapacity;
-  return c >= low ? 1 : 1 + (low - c) / low;
+/** 0 at full capacity, 1 when capacity is spent. */
+export function capacityStrain(capacity: number): number {
+  return (100 - Math.max(0, Math.min(100, capacity))) / 100;
 }
 
-export function createArtifact(id: number, capacity: number, random: () => number = Math.random): DisplayArtifact {
-  const strain = capacityFactor(capacity) - 1; // 0..1
-  const kind: ArtifactKind = random() < 0.55 ? 'line' : 'shift';
+/** Frequency multiplier: 1 at full capacity, 2.5 when depleted. */
+export function capacityFactor(capacity: number): number {
+  return 1 + 1.5 * capacityStrain(capacity);
+}
+
+export function minGapMs(capacity: number): number {
+  const { full, depleted } = INSTABILITY_CONFIG.minGapMs;
+  return Math.round(full - (full - depleted) * capacityStrain(capacity));
+}
+
+export function chanceFor(base: number, capacity: number): number {
+  return Math.min(INSTABILITY_CONFIG.maxChance, base * capacityFactor(capacity));
+}
+
+/**
+ * One disturbance: one to three horizontal bands displaced sideways. Lower capacity
+ * produces more, taller and further-displaced bands, and occasionally a band that
+ * repeats the content above it.
+ */
+export function createFault(
+  id: number,
+  capacity: number,
+  viewportHeight: number,
+  random: () => number = Math.random,
+): DisplayFault {
+  const s = capacityStrain(capacity);
+  const count = 1 + (random() < 0.25 + 0.5 * s ? 1 : 0) + (random() < 0.6 * s ? 1 : 0);
+  const bands: DisplacedBand[] = [];
+  for (let i = 0; i < count; i += 1) {
+    const height = Math.round(14 + random() * 36 + s * random() * 90);
+    const y = Math.round(random() * Math.max(0, viewportHeight - height));
+    const magnitude = Math.round(10 + random() * 14 + s * random() * 46);
+    const repeat = s > 0.4 && random() < 0.25;
+    bands.push({
+      y,
+      height,
+      dx: (random() < 0.5 ? -1 : 1) * (repeat ? Math.round(magnitude / 3) : magnitude),
+      dy: repeat ? Math.round(height * (0.4 + random() * 0.4)) : 0,
+    });
+  }
   const [minD, maxD] = INSTABILITY_CONFIG.durationMs;
   return {
     id,
-    kind,
-    y: 0.06 + random() * 0.88,
-    height: kind === 'line' ? (random() < 0.75 ? 1 : 2) : Math.round(3 + random() * (6 + 10 * strain)),
-    dx: kind === 'shift' ? (random() < 0.5 ? -1 : 1) * Math.round(2 + random() * (2 + 3 * strain)) : 0,
-    tone: random() < 0.6 ? 'light' : 'dark',
+    bands,
     durationMs: Math.round(minD + random() * (maxD - minD)),
+    settleAt: 0.5 + random() * 0.2,
   };
+}
+
+export interface Rect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** The parts of `target` not covered by any of `occluders` (axis-aligned rectangle subtraction). */
+export function visibleRegions(target: Rect, occluders: Rect[]): Rect[] {
+  let pieces: Rect[] = [target];
+  for (const o of occluders) {
+    const next: Rect[] = [];
+    for (const p of pieces) {
+      const left = Math.max(p.x, o.x);
+      const right = Math.min(p.x + p.width, o.x + o.width);
+      const top = Math.max(p.y, o.y);
+      const bottom = Math.min(p.y + p.height, o.y + o.height);
+      if (left >= right || top >= bottom) {
+        next.push(p);
+        continue;
+      }
+      if (p.y < top) next.push({ x: p.x, y: p.y, width: p.width, height: top - p.y });
+      if (bottom < p.y + p.height) next.push({ x: p.x, y: bottom, width: p.width, height: p.y + p.height - bottom });
+      if (p.x < left) next.push({ x: p.x, y: top, width: left - p.x, height: bottom - top });
+      if (right < p.x + p.width) next.push({ x: right, y: top, width: p.x + p.width - right, height: bottom - top });
+    }
+    pieces = next;
+  }
+  return pieces.filter((r) => r.width > 0 && r.height > 0);
 }

@@ -1,15 +1,22 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useOS } from '../state/OSContext';
 import { useSession } from '../state/SessionContext';
 import {
   INSTABILITY_CONFIG,
-  capacityFactor,
-  createArtifact,
+  chanceFor,
+  createFault,
   isLossyOperation,
-  type DisplayArtifact,
+  minGapMs,
+  visibleRegions,
+  type DisplayFault,
+  type Rect,
 } from '../interactions/displayInstability';
 
-const WALLPAPER = '/src/assets/images/macos_wallpaper_1796032906871.jpg';
+const FILTER_ID = 'twimc-display-fault';
+const MENU_BAR_HEIGHT = 28;
+const DOCK_RESERVE = 76;
+/** Fraction of each band's displacement remaining after it partly resettles. */
+const SETTLED_FRACTION = 0.35;
 
 function usePrefersReducedMotion(): boolean {
   const query = '(prefers-reduced-motion: reduce)';
@@ -27,49 +34,58 @@ function usePrefersReducedMotion(): boolean {
 }
 
 /**
- * Occasional display artifacts tied to the work of translation: while a translation
- * is in progress, after a translation that discarded meaning, more often as capacity
- * declines. A thin line drawn over the display, or a slight displacement within a band
- * of the wallpaper beneath every window. Nothing interactive moves; nothing receives
- * pointer events; nothing occurs while Notes is in use or when reduced motion is preferred.
+ * Display faults tied to the work of translation: while a translation is in progress,
+ * after a translation that discarded meaning, more often and more severely as capacity
+ * declines. Horizontal bands of the whole display — wallpaper and windows alike — lose
+ * alignment for 300–500 ms, partly resettle, and return.
+ *
+ * The displacement is an SVG filter on the desktop's rendering only: layout and
+ * hit-testing are untouched, so every control remains exactly where the pointer
+ * expects it. The visible part of the Notes window is drawn undisturbed, and nothing occurs while Notes
+ * is in use or when reduced motion is preferred.
  */
-export function DisplayInstability({ wallpaperFilter }: { wallpaperFilter: string }) {
+export function DisplayInstability() {
   const { lifecycleState, pendingTranslationCount, accounting, resetCounter } = useSession();
   const { activeAppId, desktopFocused, windows } = useOS();
   const reducedMotion = usePrefersReducedMotion();
-  const [artifact, setArtifact] = useState<DisplayArtifact | null>(null);
+  const [fault, setFault] = useState<DisplayFault | null>(null);
+  const [settled, setSettled] = useState(false);
+  const anchorRef = useRef<SVGSVGElement | null>(null);
 
   const lastRef = useRef(0);
   const idRef = useRef(0);
   const timersRef = useRef<number[]>([]);
   const seenOpsRef = useRef(accounting.completedOperations.length);
 
-  const notesInUse = !desktopFocused && activeAppId === 'notes' && Boolean(windows.notes?.isOpen);
+  const notes = windows.notes;
+  const notesInUse = !desktopFocused && activeAppId === 'notes' && Boolean(notes?.isOpen);
   const stable = lifecycleState !== 'active' || reducedMotion || notesInUse;
   const capacity = accounting.emotionalCapacity;
 
   const stateRef = useRef({ stable, capacity });
   stateRef.current = { stable, capacity };
 
+  const later = (fn: () => void, ms: number) => {
+    timersRef.current.push(window.setTimeout(fn, ms));
+  };
+
   const emit = useCallback(() => {
     const { stable: isStable, capacity: cap } = stateRef.current;
     const now = Date.now();
-    if (isStable || document.hidden || now - lastRef.current < INSTABILITY_CONFIG.minGapMs) return;
+    if (isStable || document.hidden || now - lastRef.current < minGapMs(cap)) return;
     lastRef.current = now;
-    const next = createArtifact(++idRef.current, cap);
-    setArtifact(next);
-    const clear = window.setTimeout(() => {
-      setArtifact((current) => (current?.id === next.id ? null : current));
-    }, next.durationMs);
-    timersRef.current.push(clear);
+    const next = createFault(++idRef.current, cap, window.innerHeight);
+    setSettled(false);
+    setFault(next);
+    later(() => setSettled(true), Math.round(next.durationMs * next.settleAt));
+    later(() => setFault((current) => (current?.id === next.id ? null : current)), next.durationMs);
   }, []);
 
-  // Clear everything on session reset or when the display must stay stable.
   useEffect(() => {
     lastRef.current = 0;
   }, [resetCounter]);
   useEffect(() => {
-    if (stable) setArtifact(null);
+    if (stable) setFault(null);
   }, [stable]);
   useEffect(
     () => () => {
@@ -82,8 +98,7 @@ export function DisplayInstability({ wallpaperFilter }: { wallpaperFilter: strin
   useEffect(() => {
     if (!pendingTranslationCount || stable) return;
     const tick = window.setInterval(() => {
-      const chance = INSTABILITY_CONFIG.pendingChance * capacityFactor(stateRef.current.capacity);
-      if (Math.random() < chance) emit();
+      if (Math.random() < chanceFor(INSTABILITY_CONFIG.pendingChance, stateRef.current.capacity)) emit();
     }, INSTABILITY_CONFIG.tickMs);
     return () => window.clearInterval(tick);
   }, [pendingTranslationCount, stable, emit]);
@@ -95,51 +110,96 @@ export function DisplayInstability({ wallpaperFilter }: { wallpaperFilter: strin
     const fresh = ops.slice(seenOpsRef.current);
     seenOpsRef.current = ops.length;
     if (!fresh.some(isLossyOperation)) return;
-    const chance = Math.min(0.8, INSTABILITY_CONFIG.lossChance * capacityFactor(capacity));
-    if (Math.random() >= chance) return;
+    if (Math.random() >= chanceFor(INSTABILITY_CONFIG.lossChance, capacity)) return;
     const [min, max] = INSTABILITY_CONFIG.lossDelayMs;
-    timersRef.current.push(window.setTimeout(emit, min + Math.random() * (max - min)));
+    later(emit, min + Math.random() * (max - min));
   }, [accounting.completedOperations, capacity, emit]);
 
-  if (!artifact || stable) return null;
+  const active = Boolean(fault) && !stable;
 
-  if (artifact.kind === 'line') {
-    return (
-      <div
-        aria-hidden="true"
-        data-twimc-artifact="line"
-        className="absolute left-0 right-0 pointer-events-none select-none z-[9400]"
-        style={{
-          top: `${(artifact.y * 100).toFixed(2)}%`,
-          height: artifact.height,
-          background: artifact.tone === 'light' ? 'rgba(255,255,255,0.09)' : 'rgba(0,0,0,0.10)',
-        }}
-      />
-    );
+  // Apply the filter to the desktop's rendering (the element this component sits in).
+  useLayoutEffect(() => {
+    const desktop = anchorRef.current?.parentElement;
+    if (!desktop) return;
+    desktop.style.filter = active ? `url(#${FILTER_ID})` : '';
+    if (active) desktop.dataset.twimcFault = settled ? 'settling' : 'displaced';
+    else delete desktop.dataset.twimcFault;
+    return () => {
+      desktop.style.filter = '';
+      delete desktop.dataset.twimcFault;
+    };
+  }, [active, fault, settled]);
+
+  if (!active || !fault) {
+    return <svg ref={anchorRef} aria-hidden="true" width="0" height="0" className="absolute" />;
   }
-  // Displacement confined to the wallpaper: a clipped copy of it, offset by a few
-  // pixels, rendered beneath every window and icon.
-  const topPx = Math.round(artifact.y * window.innerHeight);
+
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const k = settled ? SETTLED_FRACTION : 1;
+  const frameRect = (w: NonNullable<typeof notes>): Rect =>
+    w.isMaximized
+      ? { x: 0, y: MENU_BAR_HEIGHT, width: vw, height: vh - MENU_BAR_HEIGHT - DOCK_RESERVE }
+      : { x: w.x, y: w.y, width: w.width, height: w.height };
+  // Only the visible part of Notes is held still; windows stacked above it are not.
+  const notesRegions =
+    notes?.isOpen && !notes.isMinimized
+      ? visibleRegions(
+          frameRect(notes),
+          Object.values(windows)
+            .filter((w) => w && w.id !== 'notes' && w.isOpen && !w.isMinimized && w.zIndex > notes.zIndex)
+            .map((w) => frameRect(w)),
+        )
+      : [];
+
   return (
-    <div
-      aria-hidden="true"
-      data-twimc-artifact="shift"
-      className="absolute left-0 right-0 overflow-hidden pointer-events-none select-none"
-      style={{ top: topPx, height: artifact.height }}
-    >
-      <img
-        src={WALLPAPER}
-        alt=""
-        draggable={false}
-        className="absolute max-w-none object-cover"
-        style={{
-          top: -topPx,
-          left: artifact.dx,
-          width: '100vw',
-          height: '100vh',
-          filter: wallpaperFilter,
-        }}
-      />
-    </div>
+    <svg ref={anchorRef} aria-hidden="true" width="0" height="0" className="absolute">
+      <filter
+        id={FILTER_ID}
+        filterUnits="userSpaceOnUse"
+        primitiveUnits="userSpaceOnUse"
+        x={-100}
+        y={-100}
+        width={vw + 200}
+        height={vh + 200}
+        colorInterpolationFilters="sRGB"
+      >
+        {fault.bands.map((band, i) => (
+          <feOffset
+            key={i}
+            in="SourceGraphic"
+            dx={Math.round(band.dx * k)}
+            dy={Math.round(band.dy * k)}
+            x={-100}
+            y={band.y}
+            width={vw + 200}
+            height={band.height}
+            result={`band${i}`}
+          />
+        ))}
+        {notesRegions.map((r, i) => (
+          <feOffset
+            key={`n${i}`}
+            in="SourceGraphic"
+            dx={0}
+            dy={0}
+            x={r.x}
+            y={r.y}
+            width={r.width}
+            height={r.height}
+            result={`notes${i}`}
+          />
+        ))}
+        <feMerge>
+          <feMergeNode in="SourceGraphic" />
+          {fault.bands.map((_, i) => (
+            <feMergeNode key={i} in={`band${i}`} />
+          ))}
+          {notesRegions.map((_, i) => (
+            <feMergeNode key={`n${i}`} in={`notes${i}`} />
+          ))}
+        </feMerge>
+      </filter>
+    </svg>
   );
 }

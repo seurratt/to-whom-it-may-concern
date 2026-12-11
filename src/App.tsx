@@ -125,7 +125,7 @@ function DesktopShell() {
             style={{ filter: wallpaperFilter }}
             className="absolute inset-0 w-full h-full object-cover pointer-events-none select-none transition-[filter] duration-[2500ms]"
           />
-          <DisplayInstability wallpaperFilter={wallpaperFilter} />
+          <DisplayInstability />
 
           <MenuBar />
           <DesktopIcons />
