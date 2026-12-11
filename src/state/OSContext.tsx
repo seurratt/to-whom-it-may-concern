@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useLayoutEffe
 import type { CompatibilityDialogPhase } from '../components/CompatibilityDialog';
 import type { ImportProfileDialogRequest } from '../components/ImportProfileDialog';
 import { compatibilityFailureLine } from '../interactions/serviceStatus';
+import { failureReasonOf, type FailureReason } from '../interactions/capacityGate';
 import {
   resolveClientPolicyKey,
   type CompatibilityDialogRequest,
@@ -255,6 +256,7 @@ export interface CompatibilityDialogState {
   request: CompatibilityDialogRequest;
   phase: CompatibilityDialogPhase;
   errorMessage: string | null;
+  failureReason?: FailureReason;
 }
 
 type TranslationTargetMeta = Omit<ActiveTranslationTarget, 'onShowOriginal'>;
@@ -630,7 +632,7 @@ export function OSProvider({ children }: { children: React.ReactNode }) {
 
     setCompatibilityDialog((prev) =>
       prev && prev.request.id === request.id
-        ? { ...prev, phase: 'translating', errorMessage: null }
+        ? { ...prev, phase: 'translating', errorMessage: null, failureReason: undefined }
         : prev,
     );
 
@@ -660,6 +662,7 @@ export function OSProvider({ children }: { children: React.ReactNode }) {
                 ...prev,
                 phase: 'failed',
                 errorMessage: compatibilityFailureLine(request.operationKind),
+                failureReason: failureReasonOf(err),
               }
             : prev,
         );

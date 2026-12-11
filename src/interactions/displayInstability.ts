@@ -17,6 +17,8 @@ export const INSTABILITY_CONFIG = {
   maxChance: 0.95,
   /** Minimum interval between disturbances: at full capacity, and when depleted. */
   minGapMs: { full: 6000, depleted: 2500 } as const,
+  /** Minimum interval when an operation requiring unavailable translation is attempted. */
+  refusalGapMs: 1000,
   /** Total duration of one disturbance. */
   durationMs: [300, 500] as const,
 } as const;

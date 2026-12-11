@@ -1,3 +1,4 @@
+import { refuseIfCapacityExhausted } from './capacityGate';
 import { reportProviderFailure, reportProviderRecovered } from './serviceStatus';
 import type {
   ApplicationPolicy,
@@ -10,6 +11,8 @@ export async function requestTranslation(
   payload: TranslationRequestPayload,
   signal?: AbortSignal,
 ): Promise<TranslationResponsePayload> {
+  // Without emotional capacity nothing is sent; this is not a service failure.
+  refuseIfCapacityExhausted();
   let response: Response;
   try {
     response = await fetch('/api/translate', {

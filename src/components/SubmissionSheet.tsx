@@ -1,3 +1,4 @@
+import { CAPACITY_EXHAUSTED_LINES } from '../interactions/capacityGate';
 import { useEffect, useRef } from 'react';
 import {
   buildCorrespondenceFeedback,
@@ -56,7 +57,10 @@ export function SubmissionSheet({
           <h2 className="text-[13.5px] font-semibold">{title}</h2>
           <p className="mt-0.5 text-[11.5px] text-[#57575C]" role="status" aria-live="polite">
             {state.status === 'pending' && `Establishing contextual equivalent for ${destinationLabel}…`}
-            {state.status === 'failed' && 'Translation unavailable. Not submitted. Your draft is unchanged.'}
+            {state.status === 'failed' &&
+              (state.reason === 'capacity'
+                ? CAPACITY_EXHAUSTED_LINES.submission
+                : 'Translation unavailable. Not submitted. Your draft is unchanged.')}
             {state.status === 'done' && fb && (
               <>
                 <span className="font-medium">{fb.completionLabel}</span>

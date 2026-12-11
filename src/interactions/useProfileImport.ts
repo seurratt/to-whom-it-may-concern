@@ -1,3 +1,4 @@
+import { isCapacityExhaustedError } from './capacityGate';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { evaluateProfileImportCompatibility } from './compatibility';
 import { requestTranslation } from './translationClient';
@@ -249,6 +250,7 @@ export function useProfileImport(params: {
               recordRequestOutcome('canceled');
               throw err;
             }
+            if (isCapacityExhaustedError(err)) throw err;
             recordRequestOutcome('failed');
             throw err;
           } finally {

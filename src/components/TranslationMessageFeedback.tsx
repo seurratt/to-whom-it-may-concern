@@ -287,7 +287,9 @@ export function TranslationMessageFeedback({
     return (
       <div className={`mt-1.5 flex flex-col ${alignClass} ${maxWidthClass} space-y-1`}>
         <div className="text-[11px] font-medium text-[#C9342B]" role="status">
-          Translation unavailable. · Not delivered.
+          {record.failureReason === 'capacity'
+            ? 'Emotional capacity exhausted. · Not delivered.'
+            : 'Translation unavailable. · Not delivered.'}
         </div>
         <div className="flex items-center gap-3 text-[11px]">
           {onRetry && (

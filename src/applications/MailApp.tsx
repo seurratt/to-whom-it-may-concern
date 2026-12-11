@@ -1,4 +1,5 @@
 import { SERVICE_UNAVAILABLE_LINE } from '../interactions/serviceStatus';
+import { CAPACITY_EXHAUSTED_LINES, failureReasonOf, isCapacityExhaustedError } from '../interactions/capacityGate';
 import { PredictiveBar } from '../components/PredictiveBar';
 import { mailReplyRecipientKey, REPLY_DELAY_MS, selectRecipientReply } from '../interactions/recipientReplies';
 import { useTranslationContext } from '../interactions/useTranslationContext';
@@ -296,6 +297,7 @@ export function MailApp() {
                   eventId: event?.id,
                   reprimand,
                   errorMessage: undefined,
+                  failureReason: undefined,
                   hasCompletedOperation: true,
                   transitionStartedAt: nextPhase === 'transitioning' ? Date.now() : undefined,
                 },
@@ -349,7 +351,8 @@ export function MailApp() {
                 translation: {
                   ...m.translation,
                   phase: 'failed',
-                  errorMessage: SERVICE_UNAVAILABLE_LINE,
+                  errorMessage: isCapacityExhaustedError(err) ? CAPACITY_EXHAUSTED_LINES.send : SERVICE_UNAVAILABLE_LINE,
+                  failureReason: failureReasonOf(err),
                 },
               }
             : m,
@@ -518,6 +521,7 @@ export function MailApp() {
                 ...m.translation,
                 phase: 'pending',
                 errorMessage: undefined,
+                failureReason: undefined,
               },
             }
           : m,

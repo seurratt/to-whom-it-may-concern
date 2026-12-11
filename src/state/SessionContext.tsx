@@ -1,9 +1,11 @@
 import { mergeEmptiedTrashIds, retainVisibleDeletedTraces } from './semanticTrash';
+import { setCapacityExhausted } from '../interactions/capacityGate';
 import React, {
   createContext,
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -963,6 +965,13 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     () => deriveSessionAccounting(events, activeDeletedTraces, emptiedDiscardedIds, requestCounters),
     [events, activeDeletedTraces, emptiedDiscardedIds, requestCounters],
   );
+
+  // Spent emotional capacity closes every operation that requires translation
+  // (see capacityGate). A new guest session begins with full capacity.
+  const capacityExhausted = lifecycleState === 'active' && accounting.emotionalCapacity <= 0;
+  useLayoutEffect(() => {
+    setCapacityExhausted(capacityExhausted);
+  }, [capacityExhausted]);
 
   return (
     <SessionContext.Provider

@@ -1,3 +1,4 @@
+import { failureReasonOf, type FailureReason } from './capacityGate';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSession } from '../state/SessionContext';
 import type { AppId } from '../types/os';
@@ -24,7 +25,7 @@ export type SubmissionState =
   | { status: 'idle' }
   | { status: 'pending'; record: OutgoingTranslationRecord }
   | { status: 'done'; record: OutgoingTranslationRecord }
-  | { status: 'failed'; record: OutgoingTranslationRecord };
+  | { status: 'failed'; reason: FailureReason; record: OutgoingTranslationRecord };
 
 export function useDocumentSubmission(options: DocumentSubmissionOptions) {
   const {
@@ -167,8 +168,9 @@ export function useDocumentSubmission(options: DocumentSubmissionOptions) {
           setState({ status: 'idle' });
           return;
         }
-        recordRequestOutcome('failed');
-        setState({ status: 'failed', record: { ...base, phase: 'failed' } });
+        const reason = failureReasonOf(err);
+        if (reason === 'service') recordRequestOutcome('failed');
+        setState({ status: 'failed', reason, record: { ...base, phase: 'failed', failureReason: reason } });
       } finally {
         release();
         if (controllerRef.current === controller) controllerRef.current = null;

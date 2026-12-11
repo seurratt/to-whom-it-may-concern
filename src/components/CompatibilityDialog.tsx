@@ -1,4 +1,5 @@
 import { compatibilityFailureLine } from '../interactions/serviceStatus';
+import { CAPACITY_EXHAUSTED_TITLE, type FailureReason } from '../interactions/capacityGate';
 import { useEffect } from 'react';
 import type { CompatibilityDialogRequest } from '../interactions/compatibility';
 
@@ -8,6 +9,7 @@ export interface CompatibilityDialogProps {
   request: CompatibilityDialogRequest;
   phase: CompatibilityDialogPhase;
   errorMessage?: string | null;
+  failureReason?: FailureReason;
   onEstablish: () => void;
   onCancel: () => void;
 }
@@ -16,6 +18,7 @@ export function CompatibilityDialog({
   request,
   phase,
   errorMessage,
+  failureReason,
   onEstablish,
   onCancel,
 }: CompatibilityDialogProps) {
@@ -124,7 +127,9 @@ export function CompatibilityDialog({
             className="mt-3.5 rounded-[8px] bg-[#FFF2F1] border border-[#FF3B30]/25 px-3 py-2 text-[11.5px]"
             role="alert"
           >
-            <div className="font-medium text-[#C9342B]">Translation unavailable.</div>
+            <div className="font-medium text-[#C9342B]">
+              {failureReason === 'capacity' ? CAPACITY_EXHAUSTED_TITLE : 'Translation unavailable.'}
+            </div>
             <div className="text-[#57575C] mt-0.5 leading-snug">
               {errorMessage || compatibilityFailureLine(request.operationKind)}
             </div>

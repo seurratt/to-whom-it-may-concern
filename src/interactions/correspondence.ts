@@ -26,6 +26,8 @@ export interface OutgoingTranslationRecord {
   policyKey?: string;
   eventId?: string;
   errorMessage?: string;
+  /** Why delivery could not be completed: spent capacity, or the service itself. */
+  failureReason?: 'capacity' | 'service';
   reprimand?: string | null;
   hasCompletedOperation: boolean;
   transitionStartedAt?: number;

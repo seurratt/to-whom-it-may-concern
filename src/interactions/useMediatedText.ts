@@ -1,6 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { PasteSemanticFeedback } from '../components/PasteFeedbackStrip';
 import { SERVICE_UNAVAILABLE_LINE } from './serviceStatus';
+import {
+  CAPACITY_EXHAUSTED_LINES,
+  isCapacityExhausted,
+  isCapacityExhaustedError,
+  noteCapacityRefusal,
+} from './capacityGate';
 import { useOS } from '../state/OSContext';
 import { useSession } from '../state/SessionContext';
 import type {
@@ -234,6 +240,12 @@ export function useMediatedText({
         return sourceText;
       }
 
+      if (isCapacityExhausted()) {
+        noteCapacityRefusal();
+        setApiErrorBanner(CAPACITY_EXHAUSTED_LINES.revision);
+        return sourceText;
+      }
+
       if (abortControllerRef.current) {
         abortReasonsRef.current.set(abortControllerRef.current, 'superseded');
         abortControllerRef.current.abort();
@@ -399,6 +411,10 @@ export function useMediatedText({
         if (errorObj.name === 'AbortError') {
           const reason = abortReasonsRef.current.get(controller) ?? 'canceled';
           recordRequestOutcome(reason);
+          return sourceText;
+        }
+        if (isCapacityExhaustedError(err)) {
+          setApiErrorBanner(CAPACITY_EXHAUSTED_LINES.revision);
           return sourceText;
         }
         recordRequestOutcome('failed');
@@ -851,6 +867,7 @@ export function useMediatedText({
               recordRequestOutcome('canceled');
               throw err;
             }
+            if (isCapacityExhaustedError(err)) throw err;
             recordRequestOutcome('failed');
             throw err;
           } finally {
@@ -1087,6 +1104,7 @@ export function useMediatedText({
           recordRequestOutcome('canceled');
           throw err;
         }
+        if (isCapacityExhaustedError(err)) throw err;
         recordRequestOutcome('failed');
         throw err;
       } finally {

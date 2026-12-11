@@ -1,4 +1,5 @@
 import { SERVICE_UNAVAILABLE_LINE } from '../interactions/serviceStatus';
+import { CAPACITY_EXHAUSTED_LINES, failureReasonOf, isCapacityExhaustedError } from '../interactions/capacityGate';
 import { scrollContainerToEnd } from '../state/windowLayout';
 import { PredictiveBar } from '../components/PredictiveBar';
 import { REPLY_DELAY_MS, selectRecipientReply, type ReplyRecipientKey } from '../interactions/recipientReplies';
@@ -299,6 +300,7 @@ export function MessagesApp() {
                           eventId: event?.id,
                           reprimand,
                           errorMessage: undefined,
+                          failureReason: undefined,
                           hasCompletedOperation: true,
                           transitionStartedAt: nextPhase === 'transitioning' ? Date.now() : undefined,
                         },
@@ -358,7 +360,8 @@ export function MessagesApp() {
                         translation: {
                           ...m.translation,
                           phase: 'failed',
-                          errorMessage: SERVICE_UNAVAILABLE_LINE,
+                          errorMessage: isCapacityExhaustedError(err) ? CAPACITY_EXHAUSTED_LINES.send : SERVICE_UNAVAILABLE_LINE,
+                          failureReason: failureReasonOf(err),
                         },
                       }
                     : m,
@@ -527,6 +530,7 @@ export function MessagesApp() {
                         ...m.translation,
                         phase: 'pending',
                         errorMessage: undefined,
+                        failureReason: undefined,
                       },
                     }
                   : m,
@@ -632,7 +636,9 @@ export function MessagesApp() {
                       {last?.translation?.phase === 'pending'
                         ? 'Sending…'
                         : last?.translation?.phase === 'failed'
-                          ? 'Failed'
+                          ? last?.translation?.failureReason === 'capacity'
+                            ? 'Not Delivered'
+                            : 'Failed'
                           : last?.time.split(' ').slice(-2).join(' ')}
                     </span>
                   </div>

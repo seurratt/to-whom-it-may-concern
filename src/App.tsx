@@ -222,6 +222,7 @@ function DesktopShell() {
           request={compatibilityDialog.request}
           phase={compatibilityDialog.phase}
           errorMessage={compatibilityDialog.errorMessage}
+          failureReason={compatibilityDialog.failureReason}
           onEstablish={confirmCompatibilityDialog}
           onCancel={cancelCompatibilityDialog}
         />

@@ -1,3 +1,4 @@
+import { isCapacityExhaustedError } from '../interactions/capacityGate';
 import { SERVICE_UNAVAILABLE_LINE } from '../interactions/serviceStatus';
 import { useTranslationContext } from '../interactions/useTranslationContext';
 import { Plus, Send, Trash2 } from 'lucide-react';
@@ -471,6 +472,7 @@ export function ResumeApp() {
             recordRequestOutcome('canceled');
             throw err;
           }
+          if (isCapacityExhaustedError(err)) throw err;
           recordRequestOutcome('failed');
           throw err;
         } finally {

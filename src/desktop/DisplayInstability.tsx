@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useOS } from '../state/OSContext';
 import { useSession } from '../state/SessionContext';
+import { CAPACITY_REFUSED_EVENT } from '../interactions/capacityGate';
 import {
   INSTABILITY_CONFIG,
   chanceFor,
@@ -36,7 +37,8 @@ function usePrefersReducedMotion(): boolean {
 /**
  * Display faults tied to the work of translation: while a translation is in progress,
  * after a translation that discarded meaning, more often and more severely as capacity
- * declines. Horizontal bands of the whole display — wallpaper and windows alike — lose
+ * declines, and whenever an operation is attempted that requires translation no longer
+ * available. Horizontal bands of the whole display — wallpaper and windows alike — lose
  * alignment for 300–500 ms, partly resettle, and return.
  *
  * The displacement is an SVG filter on the desktop's rendering only: layout and
@@ -69,10 +71,10 @@ export function DisplayInstability() {
     timersRef.current.push(window.setTimeout(fn, ms));
   };
 
-  const emit = useCallback(() => {
+  const emit = useCallback((gapMs?: number) => {
     const { stable: isStable, capacity: cap } = stateRef.current;
     const now = Date.now();
-    if (isStable || document.hidden || now - lastRef.current < minGapMs(cap)) return;
+    if (isStable || document.hidden || now - lastRef.current < (gapMs ?? minGapMs(cap))) return;
     lastRef.current = now;
     const next = createFault(++idRef.current, cap, window.innerHeight);
     setSettled(false);
@@ -84,6 +86,13 @@ export function DisplayInstability() {
   useEffect(() => {
     lastRef.current = 0;
   }, [resetCounter]);
+
+  // An attempted operation that requires unavailable translation always registers.
+  useEffect(() => {
+    const onRefused = () => emit(INSTABILITY_CONFIG.refusalGapMs);
+    window.addEventListener(CAPACITY_REFUSED_EVENT, onRefused);
+    return () => window.removeEventListener(CAPACITY_REFUSED_EVENT, onRefused);
+  }, [emit]);
   useEffect(() => {
     if (stable) setFault(null);
   }, [stable]);
@@ -112,7 +121,7 @@ export function DisplayInstability() {
     if (!fresh.some(isLossyOperation)) return;
     if (Math.random() >= chanceFor(INSTABILITY_CONFIG.lossChance, capacity)) return;
     const [min, max] = INSTABILITY_CONFIG.lossDelayMs;
-    later(emit, min + Math.random() * (max - min));
+    later(() => emit(), min + Math.random() * (max - min));
   }, [accounting.completedOperations, capacity, emit]);
 
   const active = Boolean(fault) && !stable;
