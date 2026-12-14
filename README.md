@@ -31,14 +31,155 @@ I've documented much of my research and experimentation throughout the semester 
 
 ## Running locally
 
-Requires Node.js 26 or later and a Gemini API key.
+These steps run the operating system on your own laptop, with live translations from Google's Gemini. No programming experience is needed. Allow about fifteen minutes the first time.
+
+You will be typing commands into a terminal. Enter them one line at a time, pressing Return or Enter after each, and wait for one to finish before starting the next.
+
+- **macOS:** open **Terminal** (press Command + Space, type `Terminal`, press Return).
+- **Windows:** open **Command Prompt** (press the Windows key, type `cmd`, press Enter). Use Command Prompt rather than PowerShell; the Windows commands below are written for it.
+
+### 1. Install the required software
+
+| Software | macOS | Windows |
+| --- | --- | --- |
+| **Node.js 26 or later** | [Download](https://nodejs.org/en/download) the macOS Installer (`.pkg`) | [Download](https://nodejs.org/en/download) the Windows Installer (`.msi`) |
+| **Git** | Run `xcode-select --install` in Terminal, or see [other options](https://git-scm.com/install/mac) | [Download](https://git-scm.com/install/windows) Git for Windows |
+
+The default options in each installer are fine. You will also need a current web browser and a Google account.
+
+When the installers finish, **close the terminal and open a new one**, then check that both are available:
 
 ```bash
-cp .env.example .env        # then set GEMINI_API_KEY in .env
-npx --yes bun@1.4.5 install --frozen-lockfile
-npm run build
-npm run serve               # http://localhost:3000
+node --version
+git --version
 ```
+
+The first should print `v26` or higher. The second should print any version number.
+
+### 2. Download the project
+
+```bash
+git clone https://github.com/seurratt/to-whom-it-may-concern.git
+cd to-whom-it-may-concern
+```
+
+This creates a folder named `to-whom-it-may-concern` in your home folder and moves the terminal into it. Run all of the remaining commands from inside that folder.
+
+### 3. Install the dependencies
+
+```bash
+npx --yes bun@1.4.5 install --frozen-lockfile
+```
+
+This downloads the exact library versions the project was built with. A message about a blocked `postinstall` is expected and can be ignored.
+
+### 4. Get a Gemini API key
+
+The translations are written by Gemini as you type, send, and paste, so the live experience needs an API key: a private code that lets the project use Gemini through your Google account.
+
+1. Go to [Google AI Studio](https://aistudio.google.com/api-keys) and sign in.
+2. Accept the terms if prompted. New users may find that a key has already been created for them; otherwise, choose **Create API key**.
+3. Copy the key.
+
+Google offers a free tier, with usage limits, for the model this project uses. On the free tier, Google may use what you enter to improve its products. See Google's [pricing](https://aistudio.google.com/docs/pricing) and [API key guide](https://aistudio.google.com/docs/api-key) for current details.
+
+### 5. Add your key to the project
+
+Create your own settings file, named `.env`, and open it in a text editor.
+
+**macOS**
+
+```bash
+cp .env.example .env
+open -e .env
+```
+
+**Windows**
+
+```bat
+copy .env.example .env
+notepad .env
+```
+
+Find the line that reads `GEMINI_API_KEY=` and paste your key directly after the equals sign, with no spaces or quotation marks:
+
+```
+GEMINI_API_KEY=paste-your-key-here
+```
+
+Leave the other lines as they are. Save the file and close the editor.
+
+**Keep your key private.** Treat it like a password: do not email it, include it in a screenshot, or add it to `.env.example`. The `.env` file stays on your computer, and the project is configured so that Git ignores it. The key is read only by the server running on your laptop and is never sent to the browser page. If it is ever exposed, delete it in Google AI Studio and create a new one.
+
+### 6. Build and launch
+
+**macOS**
+
+```bash
+npm run build
+npm run serve
+```
+
+**Windows**
+
+```bat
+npm run build
+set "NODE_ENV=production"
+node server.ts
+```
+
+(`npm run serve` uses macOS and Linux syntax, so it does not work on Windows. The last two Windows lines do the same thing.)
+
+A warning during the build that some chunks are larger than 500 kB is expected. The application is ready when you see:
+
+```
+To Whom It May Concern server listening on http://127.0.0.1:3000
+Developer tools: disabled
+```
+
+Leave this terminal window open for as long as you are using the operating system.
+
+### 7. Open the operating system
+
+Go to **[http://localhost:3000](http://localhost:3000)** in your browser and choose **Continue as Guest**. The desktop may fill the screen; press Esc to leave full screen.
+
+To confirm that live translation is working, open **Messages** and send a message to one of the contacts. It should be delivered in a form shaped by that relationship.
+
+### 8. Stop the application
+
+Return to the terminal window and press **Control + C** (on Windows, **Ctrl + C**). Closing the browser tab alone does not stop it.
+
+To use it again later, open a new terminal and run:
+
+**macOS**
+
+```bash
+cd to-whom-it-may-concern
+npm run serve
+```
+
+**Windows**
+
+```bat
+cd to-whom-it-may-concern
+set "NODE_ENV=production"
+node server.ts
+```
+
+### If something goes wrong
+
+| What you see | What to do |
+| --- | --- |
+| `command not found` or `is not recognized` | Open a new terminal window. If it persists, reinstall the software from step 1. |
+| "Translation Services unavailable" in the operating system | Look at the terminal. `MISSING_API_KEY` means no key was saved in `.env`; `API key not valid` means it was copied incorrectly. Correct `.env`, then stop and relaunch. Otherwise, check your internet connection, or wait in case you have reached a Gemini usage limit. |
+| `EADDRINUSE` | Port 3000 is already in use, often by an earlier launch that is still running. Stop it, or change `PORT=3000` to `PORT=3001` in `.env`, relaunch, and open http://localhost:3001. |
+| `Build output not found` in the browser | Run `npm run build`, then launch again. |
+
+### Testing without a key (mock mode)
+
+Mock mode is for checking that the interface runs. It needs no API key and makes no requests to Gemini. **It does not provide genuine contextual translations:** it returns simple, pre-written substitutions that do not interpret what you write, so it does not represent the project as intended.
+
+To use it, change `TRANSLATION_PROVIDER=gemini` to `TRANSLATION_PROVIDER=mock` in `.env`, then stop and relaunch. Change it back to `gemini` to restore live translation.
 
 `npm test` runs the deterministic tests; they make no network requests.
 
